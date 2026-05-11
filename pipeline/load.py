@@ -37,7 +37,7 @@ def insertar_cliente(conn: sqlite3.Connection, cliente_procesado: Tuple) -> bool
             INSERT INTO CLIENTES_LIMPIOS 
             (IDCLIENTE, RUT, NOMBRE, APELLIDOPATERNO, APELLIDOMATERNO, 
              TELEFONO, EMAIL, DIRECCION, CIUDAD, CODIGOPOSTAL, FECHAREGISTRO,
-             ESTADO_REGISTRO, MOTIVO_RECHAZO)
+             ESTADO_REGISTRO, DETALLE)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, cliente_procesado)
         return True

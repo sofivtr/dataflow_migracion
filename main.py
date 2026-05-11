@@ -17,7 +17,7 @@ from typing import Dict
 sys.dont_write_bytecode = True
 
 # Importar funciones del pipeline
-from pipeline.extract import conectar_origen, extraer_clientes, contar_registros
+from pipeline.extract import conectar_origen, extraer_clientes, contar_registros, contar_duplicados_filtrados
 from pipeline.transform import procesar_cliente
 from pipeline.load import conectar_destino, insertar_cliente, confirmar_cambios, contar_registros_destino
 
@@ -89,14 +89,17 @@ def ejecutar() -> Dict:
     
     # Estadísticas
     stats = {
+        "total_origen": 0,
+        "duplicados_filtrados": 0,
         "totales": 0,
         "procesados_ok": 0,
-        "rut_formateados": 0,
-        "rechazados_rut_invalidos": 0,
-        "rechazados_rut_vacios": 0,
-        "rechazados_fechas_invalidas": 0,
+        "validos_totales": 0,
+        "descartados": 0,
+        "descartados_rut_invalido": 0,
+        "descartados_campo_vacio": 0,
+        "transformados": 0,
+        "sin_cambios": 0,
         "errores_insercion": 0,
-        "fechas_corregidas": 0
     }
     
     rechazados_log = []
@@ -105,8 +108,11 @@ def ejecutar() -> Dict:
     
     # EXTRACT: Leer datos de origen
     try:
+        stats["total_origen"] = contar_registros(conn_origen)
+        stats["duplicados_filtrados"] = contar_duplicados_filtrados(conn_origen)
         filas = extraer_clientes(conn_origen)
-        print(f"Extraídos {len(filas)} registros desde CLIENTES\n")
+        print(f"Extraídos {len(filas)} registros únicos desde CLIENTES")
+        print(f"Registros duplicados filtrados en origen: {stats['duplicados_filtrados']}\n")
     except Exception as e:
         print(f"Error en EXTRACT: {e}")
         conn_origen.close()
@@ -120,27 +126,21 @@ def ejecutar() -> Dict:
         
         # TRANSFORM
         cliente_procesado = procesar_cliente(fila)
-        
-        # Contar si fecha fue corregida
-        fecha_original = fila[10]
-        fecha_procesada = cliente_procesado[10]
-        if fecha_original != fecha_procesada:
-            stats["fechas_corregidas"] += 1
-        
-        # Contar RUTs formateados cuando el RUT era válido y se corrigió su formato
-        if cliente_procesado[1] != fila[1] and cliente_procesado[11] == 'Válido':
-            stats["rut_formateados"] += 1
-        
-        # Contar rechazos por motivo
+
+        # Contar estados y detalle
         estado_registro = cliente_procesado[11]
-        motivo_rechazo = cliente_procesado[12]
-        if estado_registro == 'Rechazado':
-            if motivo_rechazo and "Campo RUT vacío" in motivo_rechazo:
-                stats["rechazados_rut_vacios"] += 1
-            if motivo_rechazo and "RUT inválido" in motivo_rechazo:
-                stats["rechazados_rut_invalidos"] += 1
-            if motivo_rechazo and "Fecha inválida" in motivo_rechazo:
-                stats["rechazados_fechas_invalidas"] += 1
+        detalle = cliente_procesado[12]
+
+        if estado_registro == 'Descartado':
+            stats["descartados"] += 1
+            if detalle == "RUT inválido":
+                stats["descartados_rut_invalido"] += 1
+            elif detalle == "RUT vacío":
+                stats["descartados_campo_vacio"] += 1
+        elif estado_registro == 'Transformado':
+            stats["transformados"] += 1
+        elif estado_registro == 'Sin cambios':
+            stats["sin_cambios"] += 1
         
         # LOAD
         if insertar_cliente(conn_destino, cliente_procesado):
@@ -153,20 +153,31 @@ def ejecutar() -> Dict:
     
     # Confirmar cambios en destino
     confirmar_cambios(conn_destino)
+
+    # Registros válidos: no descartados (transformados + sin cambios)
+    stats["validos_totales"] = stats["transformados"] + stats["sin_cambios"]
     
-    # Generar reporte
-    print("\n" + "="*60)
-    print("ESTADÍSTICAS DE MIGRACIÓN - REPORTE OFICIAL")
-    print("="*60)
-    print(f"Registros Totales:                 {stats['totales']}")
-    print(f"Insertados en destino:             {stats['procesados_ok']}")
-    print(f"RUT formateados:                   {stats['rut_formateados']}")
-    print(f"Fechas Normalizadas:               {stats['fechas_corregidas']}")
-    print(f"Rechazados (RUT inválido):         {stats['rechazados_rut_invalidos']}")
-    print(f"Rechazados (RUT vacío):            {stats['rechazados_rut_vacios']}")
-    print(f"Rechazados (Fecha inválida):       {stats['rechazados_fechas_invalidas']}")
-    print(f"Errores en Inserción:              {stats['errores_insercion']}")
-    print("="*60)
+    # Generar reporte estructurado
+    print("\n" + "="*72)
+    print("ESTADISTICAS DE MIGRACION - REPORTE OFICIAL")
+    print("="*72)
+
+    print("\n[1] RESUMEN GENERAL")
+    print(f"  Registros en origen..................: {stats['total_origen']}")
+    print(f"  Duplicados filtrados (extract).......: {stats['duplicados_filtrados']}")
+    print(f"  Registros evaluados..................: {stats['totales']}")
+    print(f"  Registros cargados en destino........: {stats['procesados_ok']}")
+    print(f"  Errores en insercion.................: {stats['errores_insercion']}")
+
+    print("\n[2] CALIDAD DE DATOS (ESTADO_REGISTRO)")
+    print(f"  Registros validos totales............: {stats['validos_totales']}")
+    print(f"    - Transformados....................: {stats['transformados']}")
+    print(f"    - Sin cambios......................: {stats['sin_cambios']}")
+    print(f"  Registros descartados................: {stats['descartados']}")
+    print(f"    - Detalle 'RUT invalido'...........: {stats['descartados_rut_invalido']}")
+    print(f"    - Detalle 'RUT vacio'.............: {stats['descartados_campo_vacio']}")
+
+    print("="*72)
     
     # Mostrar detalle de rechazados
     if rechazados_log:

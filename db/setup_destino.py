@@ -47,7 +47,7 @@ def inicializar_destino():
         CODIGOPOSTAL      TEXT,
         FECHAREGISTRO     TEXT,
         ESTADO_REGISTRO   TEXT,
-        MOTIVO_RECHAZO    TEXT
+        DETALLE           TEXT
     );
     """
     

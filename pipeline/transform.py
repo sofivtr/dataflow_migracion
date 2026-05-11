@@ -20,44 +20,62 @@ class RegistroRechazado(Exception):
 def procesar_cliente(fila: Tuple) -> Optional[Tuple]:
     # Procesa un registro de cliente aplicando validaciones y transformaciones.
     # Argumentos: fila con (id_cli, rut, nom, ape_p, ape_m, tel, mail, dir, ciu, cp, fecha).
-    # Returns: Tupla procesada incluyendo estado y motivo de rechazo.
+    # Returns: Tupla procesada incluyendo estado y detalle.
     id_cli, rut, nom, ape_p, ape_m, tel, mail, dir, ciu, cp, fecha = fila
-    
-    estado_registro = 'Válido'
-    motivo_rechazo = 'Registro válido'
-    
+
+    cambios_aplicados = []
+
+    # PASO 0: Normalización de nombre/apellidos cuando vienen combinados por comas
+    nombre = nom
+    apellido_paterno = ape_p
+    apellido_materno = ape_m
+    if nombre and (not apellido_paterno) and (not apellido_materno):
+        partes = [p.strip() for p in str(nombre).split(',') if p and p.strip()]
+        if len(partes) >= 2:
+            nombre = partes[0]
+            apellido_paterno = partes[1]
+            apellido_materno = partes[2] if len(partes) >= 3 else None
+            cambios_aplicados.append("Se separó el nombre")
+
     # PASO 1: Validación de RUT
+    estado_registro = 'Sin cambios'
+    detalle = 'Sin detalles'
     rut_limpio = formatear_rut(rut)
-    if rut_limpio == RUT_INVALIDO:
-        estado_registro = 'Rechazado'
-        if not rut or str(rut).strip() == "":
-            motivo_rechazo = "Campo RUT vacío"
-            rut_limpio = None
-        else:
-            motivo_rechazo = "RUT inválido"
-            rut_limpio = rut
-    
+
+    if not rut or str(rut).strip() == "":
+        estado_registro = 'Descartado'
+        detalle = "RUT vacío"
+        rut_limpio = None
+    elif rut_limpio == RUT_INVALIDO:
+        estado_registro = 'Descartado'
+        detalle = "RUT inválido"
+        rut_limpio = rut
+    elif str(rut).strip() != rut_limpio:
+        cambios_aplicados.append("Se formateó el RUT")
+
     # PASO 2: Normalización de Fecha (ISO 8601)
     fecha_limpia = normalizar_fecha(fecha)
+    if fecha_limpia != FECHA_INVALIDA and str(fecha).strip() != fecha_limpia:
+        cambios_aplicados.append("Se normalizó la fecha")
     if fecha_limpia == FECHA_INVALIDA:
-        if estado_registro == 'Rechazado':
-            motivo_rechazo = f"{motivo_rechazo}; Fecha inválida"
-        else:
-            estado_registro = 'Rechazado'
-            motivo_rechazo = "Fecha inválida"
         fecha_limpia = fecha
-    
+
+    # Clasificar estado y detalle antes de cifrar
+    if estado_registro != 'Descartado' and cambios_aplicados:
+        estado_registro = 'Transformado'
+        detalle = "; ".join(cambios_aplicados)
+
     # PASO 3: Cifrado Ético (AES-256)
     tel_cifrado = cifrar(tel)
     mail_cifrado = cifrar(mail)
-    
-    # PASO 4: Retornar registro procesado con estado y motivo
+
+    # PASO 4: Retornar registro procesado con estado y detalle
     return (
         id_cli,
         rut_limpio,
-        nom,
-        ape_p,
-        ape_m,
+        nombre,
+        apellido_paterno,
+        apellido_materno,
         tel_cifrado,
         mail_cifrado,
         dir,
@@ -65,7 +83,7 @@ def procesar_cliente(fila: Tuple) -> Optional[Tuple]:
         cp,
         fecha_limpia,
         estado_registro,
-        motivo_rechazo,
+        detalle,
     )
 
 
