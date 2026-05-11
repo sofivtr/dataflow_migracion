@@ -5,10 +5,11 @@ import sys
 def inicializar_destino():
     # Crea la base de datos DESTINO con la tabla CLIENTES_LIMPIOS.
     # Características:
-    # - RUT: Validado y formateado (XX.XXX.XXX-X)
+    # - RUT: Validado y formateado (XX.XXX.XXX-X) cuando sea posible
     # - Fechas: Normalizadas a ISO 8601 (AAAA-MM-DD)
     # - Email y Teléfono: Cifrados con AES-256 (base64)
     # - Todos los campos excepto IDCLIENTE son TEXT para máxima compatibilidad
+    # - Se preservan registros rechazados para análisis posterior
     
     db_name = 'db/destino.db'
     
@@ -34,17 +35,19 @@ def inicializar_destino():
     
     ddl_destino = """
     CREATE TABLE CLIENTES_LIMPIOS (
-        IDCLIENTE       INTEGER PRIMARY KEY,
-        RUT             TEXT NOT NULL UNIQUE,
-        NOMBRE          TEXT,
-        APELLIDOPATERNO TEXT,
-        APELLIDOMATERNO TEXT,
-        TELEFONO        TEXT,
-        EMAIL           TEXT,
-        DIRECCION       TEXT,
-        CIUDAD          TEXT,
-        CODIGOPOSTAL    TEXT,
-        FECHAREGISTRO   TEXT
+        IDCLIENTE         INTEGER PRIMARY KEY,
+        RUT               TEXT,
+        NOMBRE            TEXT,
+        APELLIDOPATERNO   TEXT,
+        APELLIDOMATERNO   TEXT,
+        TELEFONO          TEXT,
+        EMAIL             TEXT,
+        DIRECCION         TEXT,
+        CIUDAD            TEXT,
+        CODIGOPOSTAL      TEXT,
+        FECHAREGISTRO     TEXT,
+        ESTADO_REGISTRO   TEXT,
+        MOTIVO_RECHAZO    TEXT
     );
     """
     

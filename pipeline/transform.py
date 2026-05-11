@@ -20,26 +20,53 @@ class RegistroRechazado(Exception):
 def procesar_cliente(fila: Tuple) -> Optional[Tuple]:
     # Procesa un registro de cliente aplicando validaciones y transformaciones.
     # Argumentos: fila con (id_cli, rut, nom, ape_p, ape_m, tel, mail, dir, ciu, cp, fecha).
-    # Returns: Tupla procesada o None si el registro fue rechazado.
-    # Raises: RegistroRechazado con el motivo del rechazo.
+    # Returns: Tupla procesada incluyendo estado y motivo de rechazo.
     id_cli, rut, nom, ape_p, ape_m, tel, mail, dir, ciu, cp, fecha = fila
+    
+    estado_registro = 'Válido'
+    motivo_rechazo = 'Registro válido'
     
     # PASO 1: Validación de RUT
     rut_limpio = formatear_rut(rut)
     if rut_limpio == RUT_INVALIDO:
-        raise RegistroRechazado(f"RUT inválido: '{rut}'")
+        estado_registro = 'Rechazado'
+        if not rut or str(rut).strip() == "":
+            motivo_rechazo = "Campo RUT vacío"
+            rut_limpio = None
+        else:
+            motivo_rechazo = "RUT inválido"
+            rut_limpio = rut
     
     # PASO 2: Normalización de Fecha (ISO 8601)
     fecha_limpia = normalizar_fecha(fecha)
     if fecha_limpia == FECHA_INVALIDA:
-        raise RegistroRechazado(f"Fecha inválida: '{fecha}'")
+        if estado_registro == 'Rechazado':
+            motivo_rechazo = f"{motivo_rechazo}; Fecha inválida"
+        else:
+            estado_registro = 'Rechazado'
+            motivo_rechazo = "Fecha inválida"
+        fecha_limpia = fecha
     
     # PASO 3: Cifrado Ético (AES-256)
     tel_cifrado = cifrar(tel)
     mail_cifrado = cifrar(mail)
     
-    # PASO 4: Retornar registro procesado
-    return (id_cli, rut_limpio, nom, ape_p, ape_m, tel_cifrado, mail_cifrado, dir, ciu, cp, fecha_limpia)
+    # PASO 4: Retornar registro procesado con estado y motivo
+    return (
+        id_cli,
+        rut_limpio,
+        nom,
+        ape_p,
+        ape_m,
+        tel_cifrado,
+        mail_cifrado,
+        dir,
+        ciu,
+        cp,
+        fecha_limpia,
+        estado_registro,
+        motivo_rechazo,
+    )
 
 
 def diagnosticar_cliente(fila: Tuple) -> Dict[str, str]:

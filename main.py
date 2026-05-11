@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 
 # Importar funciones del pipeline
 from pipeline.extract import conectar_origen, extraer_clientes, contar_registros
-from pipeline.transform import procesar_cliente, RegistroRechazado
+from pipeline.transform import procesar_cliente
 from pipeline.load import conectar_destino, insertar_cliente, confirmar_cambios, contar_registros_destino
 
 
@@ -91,8 +91,10 @@ def ejecutar() -> Dict:
     stats = {
         "totales": 0,
         "procesados_ok": 0,
-        "descartados_rut": 0,
-        "descartados_fecha": 0,
+        "rut_formateados": 0,
+        "rechazados_rut_invalidos": 0,
+        "rechazados_rut_vacios": 0,
+        "rechazados_fechas_invalidas": 0,
         "errores_insercion": 0,
         "fechas_corregidas": 0
     }
@@ -117,37 +119,37 @@ def ejecutar() -> Dict:
         stats["totales"] += 1
         
         # TRANSFORM
-        try:
-            cliente_procesado = procesar_cliente(fila)
-            
-            # Contar si fecha fue corregida
-            fecha_original = fila[10]
-            fecha_procesada = cliente_procesado[10]
-            if fecha_original != fecha_procesada:
-                stats["fechas_corregidas"] += 1
-            
-            # LOAD
-            if insertar_cliente(conn_destino, cliente_procesado):
-                stats["procesados_ok"] += 1
-                # Mostrar progreso cada 50 registros
-                if idx % 50 == 0:
-                    print(f"  [{idx}/{len(filas)}] registros procesados...")
-            else:
-                stats["errores_insercion"] += 1
-                rechazados_log.append(f"ID {fila[0]}: Error al insertar en destino")
-                
-        except RegistroRechazado as e:
-            # Clasificar tipo de rechazo
-            motivo = str(e)
-            if "RUT" in motivo:
-                stats["descartados_rut"] += 1
-            elif "Fecha" in motivo:
-                stats["descartados_fecha"] += 1
-            
-            rechazados_log.append(f"ID {fila[0]}: {motivo}")
-        except Exception as e:
+        cliente_procesado = procesar_cliente(fila)
+        
+        # Contar si fecha fue corregida
+        fecha_original = fila[10]
+        fecha_procesada = cliente_procesado[10]
+        if fecha_original != fecha_procesada:
+            stats["fechas_corregidas"] += 1
+        
+        # Contar RUTs formateados cuando el RUT era válido y se corrigió su formato
+        if cliente_procesado[1] != fila[1] and cliente_procesado[11] == 'Válido':
+            stats["rut_formateados"] += 1
+        
+        # Contar rechazos por motivo
+        estado_registro = cliente_procesado[11]
+        motivo_rechazo = cliente_procesado[12]
+        if estado_registro == 'Rechazado':
+            if motivo_rechazo and "Campo RUT vacío" in motivo_rechazo:
+                stats["rechazados_rut_vacios"] += 1
+            if motivo_rechazo and "RUT inválido" in motivo_rechazo:
+                stats["rechazados_rut_invalidos"] += 1
+            if motivo_rechazo and "Fecha inválida" in motivo_rechazo:
+                stats["rechazados_fechas_invalidas"] += 1
+        
+        # LOAD
+        if insertar_cliente(conn_destino, cliente_procesado):
+            stats["procesados_ok"] += 1
+            if idx % 50 == 0:
+                print(f"  [{idx}/{len(filas)}] registros procesados...")
+        else:
             stats["errores_insercion"] += 1
-            rechazados_log.append(f"ID {fila[0]}: Error inesperado - {str(e)}")
+            rechazados_log.append(f"ID {fila[0]}: Error al insertar en destino")
     
     # Confirmar cambios en destino
     confirmar_cambios(conn_destino)
@@ -156,12 +158,14 @@ def ejecutar() -> Dict:
     print("\n" + "="*60)
     print("ESTADÍSTICAS DE MIGRACIÓN - REPORTE OFICIAL")
     print("="*60)
-    print(f"Registros Totales:             {stats['totales']}")
-    print(f"Migrados con Éxito:            {stats['procesados_ok']}")
-    print(f"Descartados (RUT inválido):    {stats['descartados_rut']}")
-    print(f"Descartados (Fecha inválida):  {stats['descartados_fecha']}")
-    print(f"Errores en Inserción:          {stats['errores_insercion']}")
-    print(f"Fechas Normalizadas:           {stats['fechas_corregidas']}")
+    print(f"Registros Totales:                 {stats['totales']}")
+    print(f"Insertados en destino:             {stats['procesados_ok']}")
+    print(f"RUT formateados:                   {stats['rut_formateados']}")
+    print(f"Fechas Normalizadas:               {stats['fechas_corregidas']}")
+    print(f"Rechazados (RUT inválido):         {stats['rechazados_rut_invalidos']}")
+    print(f"Rechazados (RUT vacío):            {stats['rechazados_rut_vacios']}")
+    print(f"Rechazados (Fecha inválida):       {stats['rechazados_fechas_invalidas']}")
+    print(f"Errores en Inserción:              {stats['errores_insercion']}")
     print("="*60)
     
     # Mostrar detalle de rechazados

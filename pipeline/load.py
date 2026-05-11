@@ -36,14 +36,17 @@ def insertar_cliente(conn: sqlite3.Connection, cliente_procesado: Tuple) -> bool
         cursor.execute("""
             INSERT INTO CLIENTES_LIMPIOS 
             (IDCLIENTE, RUT, NOMBRE, APELLIDOPATERNO, APELLIDOMATERNO, 
-             TELEFONO, EMAIL, DIRECCION, CIUDAD, CODIGOPOSTAL, FECHAREGISTRO)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)
+             TELEFONO, EMAIL, DIRECCION, CIUDAD, CODIGOPOSTAL, FECHAREGISTRO,
+             ESTADO_REGISTRO, MOTIVO_RECHAZO)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
         """, cliente_procesado)
         return True
     except sqlite3.IntegrityError as e:
         # Error de constraints (ej: RUT duplicado, IDCLIENTE duplicado)
+        print(f"IntegrityError al insertar ID {cliente_procesado[0]}: {e}")
         return False
     except Exception as e:
+        print(f"Error al insertar ID {cliente_procesado[0]}: {e}")
         return False
     finally:
         cursor.close()
