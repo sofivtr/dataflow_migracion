@@ -199,6 +199,24 @@ def ejecutar() -> Dict:
     
     return stats
 
+def cliente_to_dict(cliente):
+
+    return {
+        "idcliente": cliente[0],
+        "rut": cliente[1],
+        "nombre": cliente[2],
+        "apellido_paterno": cliente[3],
+        "apellido_materno": cliente[4],
+        "telefono_cifrado": cliente[5],
+        "email_cifrado": cliente[6],
+        "direccion": cliente[7],
+        "ciudad": cliente[8],
+        "codigo_postal": cliente[9],
+        "fecha_registro": cliente[10],
+        "estado_registro": cliente[11],
+        "detalle": cliente[12]
+    }
+
 
 if __name__ == "__main__":
     stats = ejecutar()
